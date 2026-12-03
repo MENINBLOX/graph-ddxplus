@@ -1160,7 +1160,7 @@ def test_development_never_reads_the_test_split(repo: Path, dev_out: Path) -> No
     written = {f.name for f in dev_out.iterdir()}
     assert written == {
         *(f"{stage}.json" for stage in ("main", "ablations", "baselines", "hierarchy", "properties")),
-        *(f"{stage}.json" for stage in ("answer_rule", "uniqueness")),
+        *(f"{stage}.json" for stage in ("answer_rule", "uniqueness", "bed_official", "errors")),
         "selected.json",
         "configs_tried.jsonl",
         "patients",
