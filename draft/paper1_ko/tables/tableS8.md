@@ -21,7 +21,7 @@
 |  |  | After 10 questions | −1.07 (−1.13 to −1.01) | – | 144 / 1,559 |
 |  |  | After 20 questions | −0.06 (−0.08 to −0.04) | – | 29 / 107 |
 |  |  | After 30 questions | −0.02 (−0.03 to −0.01) | – | 32 / 57 |
-| BED re-implementation − P2, answer values | BED and its simulator | At the stop | +0.18 (+0.14 to +0.22) | +0.38 (+0.36 to +0.40) | 479 / 242 |
+| BED re-implementation − P2, answer values | Method, knowledge, stop condition and answer rule together | At the stop | +0.18 (+0.14 to +0.22) | +0.38 (+0.36 to +0.40) | 479 / 242 |
 |  |  | After 5 questions | −6.21 (−6.41 to −6.02) | – | 4,612 / 12,836 |
 |  |  | After 10 questions | −0.74 (−0.81 to −0.68) | – | 503 / 1,487 |
 |  |  | After 20 questions | +0.06 (+0.04 to +0.08) | – | 188 / 108 |

@@ -36,6 +36,29 @@ def compress(numbers: list[int]) -> str:
     return ",".join(parts)
 
 
+STABLE = re.compile(r"Supplementary Table S(\d+)")
+
+
+def renumber_supplementary(text: str, count: int) -> str:
+    """tables.py numbers the supplementary tables by a stable key; the manuscript numbers them in order of first
+    citation and lists them in that order."""
+    seen: list[str] = []
+    for m in STABLE.finditer(text):
+        if m.group(1) not in seen:
+            seen.append(m.group(1))
+    if len(seen) != count:
+        raise SystemExit(f"{count} supplementary tables but {len(seen)} cited")
+    new = {old: str(i + 1) for i, old in enumerate(seen)}
+    head, sep, tail = text.partition("### Supplementary Methods")
+    tail, memo_sep, memo = tail.partition("\n\n---\n\n*작성 메모")
+    blocks = re.split(r"\n\n(?=\*\*Supplementary Table S\d+\.)", tail)
+    methods, tabs = blocks[0], blocks[1:]
+    tabs.sort(key=lambda b: seen.index(STABLE.search(b).group(1)))  # type: ignore[union-attr]
+    tail = "\n\n".join([methods, *tabs])
+    out = head + sep + tail + memo_sep + memo
+    return STABLE.sub(lambda m: f"Supplementary Table S{new[m.group(1)]}", out)
+
+
 def main() -> None:
     tables = DRAFT / "tables"
     tables.mkdir(exist_ok=True)
@@ -43,11 +66,12 @@ def main() -> None:
     parts = {name: (DRAFT / "sections" / f"{name}.md").read_text().strip() for name in SECTIONS}
     for k in ("1", "2", "3"):
         parts["30_results"] = parts["30_results"].replace("{{TABLE%s}}" % k, (tables / f"table{k}.md").read_text().strip())
-    supplementary = [(tables / f"tableS{i}.md").read_text().strip() for i in range(1, 10)]
+    supplementary = [(tables / f"tableS{i}.md").read_text().strip() for i in range(1, 15)]
     parts["80_supp_methods"] = "## Supplementary Material\n\n" + parts["80_supp_methods"].replace(
         "## Supplementary Methods", "### Supplementary Methods"
     ) + "\n\n" + "\n\n".join(supplementary)
     text = "\n\n".join(parts[name] for name in SECTIONS)
+    text = renumber_supplementary(text, len(supplementary))
     if "{{TABLE" in text:
         raise SystemExit("a table placeholder is left")
     if FIGURE1 not in text:

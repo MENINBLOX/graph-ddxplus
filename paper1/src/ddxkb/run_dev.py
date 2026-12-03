@@ -1,6 +1,6 @@
 """Development runs on the validation split (design §3-§5 with 보완 2 to 보완 4). No sealed set is read.
 
-    uv run python -m ddxkb.run_dev --stage grid|ablations|properties|answer_rule|uniqueness|all --workers N
+    uv run python -m ddxkb.run_dev --stage STAGE|all --workers N
         [--limit N] [--out DIR]
 
 Stages, each writing JSON under the output directory (default paper1/outputs/v3/dev). paper1/outputs/dev and
@@ -55,6 +55,7 @@ import dataclasses
 import gzip
 import json
 import logging
+import math
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -86,7 +87,7 @@ from ddxkb.first_run import first_run_outputs
 from ddxkb.kb import BoolArray
 from ddxkb.policies.ablations import CoverageOrder, Heard, heard_answers
 from ddxkb.policies.bayes import BayesPolicy, frequency_prior, membership_table
-from ddxkb.policies.bed import BED_STATS, BedPolicy, load_knowledge
+from ddxkb.policies.bed import BED_STATS, OFFICIAL_NEGATIVES, STOP_UTILITY, BedPolicy, load_knowledge
 from ddxkb.policies.episode import Policy
 from ddxkb.protocol import (
     A2_PRIOR_LAMBDA,
@@ -115,7 +116,7 @@ from ddxkb.protocol import (
 from ddxkb.runner import worker_pool
 from ddxkb.simulator import MAX_IL, AnswerMode, Hierarchy
 
-STAGES = ("grid", "ablations", "properties", "answer_rule", "uniqueness")
+STAGES = ("grid", "ablations", "properties", "answer_rule", "uniqueness", "bed_official", "errors")
 OUTPUT_DIR = "paper1/outputs/v3/dev"
 TRIED = "configs_tried.jsonl"
 SELECTED = "selected.json"
@@ -701,12 +702,147 @@ def stage_uniqueness(ctx: Context, limit: int | None) -> None:
     )
 
 
+BED_OFFICIAL_DEFINITIONS = {
+    "B-BED": "the main B-BED run of baselines.json (BED's stats file, answers from BED's own simulator)",
+    "official": (
+        "B-BED with the protocol's answers instead of BED's simulator (보완 5 §1): a binary evidence and a non-default"
+        " value are answered as BED's simulator answers them, nothing is filled in from the true disease, and a"
+        " categorical or multi-choice 'no' (not recorded, or recorded with its default value) has the likelihood of"
+        " the named rule: literal = BED's negative formula; default_value = the share of the default option for"
+        " diseases that know the evidence and 1 for the others; uninformative = 1 for every disease"
+    ),
+    "stop_swap": (
+        "보완 5 §2: B-BED stopped when the top posterior reaches 0.99 (no utility condition), and P2-value and"
+        " P2-recorded stopped when no unasked evidence has an EIG of 0.01 nats or more (no posterior condition), BED's"
+        " own stop; question choice is unchanged, so the P2 stops are derived from their trajectories"
+    ),
+    "comparisons": "each the first run minus the second on the same patients, as in answer_rule.json",
+}
+
+
+def stage_bed_official(ctx: Context, limit: int | None) -> None:
+    started_utc, started, first = utc_now(), time.perf_counter(), len(ctx.timings)
+    _, p2cfgs = read_selected(ctx.out, len(ctx.patients), limit)
+    kb, counts = ctx.kb, ctx.counts()
+    ctx.record_input(BED_STATS)
+    knowledge = load_knowledge(kb, ctx.root)
+    summaries: dict[str, dict[str, Any]] = {}
+    runs: dict[str, Scored] = {}
+
+    def keep(name: str, scored: Scored, extra: dict[str, Any]) -> Scored:
+        summaries[name] = {**extra, **report(scored, points=BUDGETS)}
+        runs[name] = scored.restricted(BUDGETS)
+        return scored
+
+    bed = BedPolicy(knowledge, budgets=CURVE)
+    scored = keep("B-BED", ctx.score("bed official B-BED", bed, CURVE), protocol_of(bed))
+    reproduces = _check_reproduced(ctx, limit, "B-BED", scored, summaries["B-BED"], "baselines.json", "B-BED", BED_MAIN)
+    for rule in OFFICIAL_NEGATIVES:
+        policy = dataclasses.replace(bed, negative_rule=rule)
+        keep(f"B-BED-official-{rule}", ctx.score(f"bed official {rule}", policy, CURVE), {"negative_rule": rule})
+    policy = dataclasses.replace(bed, tau=TAU, utility_stop=False)
+    keep("B-BED-stop-tau", ctx.score("bed stop tau", policy, CURVE), {"tau": TAU, "utility_stop": False})
+    [value] = [cfg for cfg in p2cfgs if cfg.name == "P2-value"]
+    for cfg in (value, p2_fixed(P2_RECORDED)):
+        scored = ctx.score(f"bed official {cfg.name}", cfg.policy(kb, counts), CURVE)
+        keep(cfg.name, scored, {"config": cfg.as_dict()})
+        swapped = scored.with_stop(math.inf, STOP_UTILITY)
+        keep(f"{cfg.name}-stop-utility", swapped, {"config": cfg.as_dict(), "tau": None, "min_gain": STOP_UTILITY})
+    pairs = [
+        *((f"B-BED-official-{rule}", "B-BED") for rule in OFFICIAL_NEGATIVES),
+        *((f"B-BED-official-{rule}", "P2-value") for rule in OFFICIAL_NEGATIVES),
+        ("B-BED-stop-tau", "B-BED"),
+        ("B-BED-stop-tau", "P2-value"),
+        ("B-BED-stop-tau", P2_RECORDED.name),
+        ("B-BED", "P2-value-stop-utility"),
+        ("B-BED", f"{P2_RECORDED.name}-stop-utility"),
+    ]
+    comparisons = {
+        rung_name(pair): ladder_rung(pair, runs, BUDGETS, {}, None, BED_OFFICIAL_DEFINITIONS["comparisons"])
+        for pair in pairs
+    }
+    meta = provenance(ctx, "bed_official", started_utc, started, first)
+    write_json(
+        ctx.out / "bed_official.json",
+        {
+            "limit": limit,
+            "budgets": list(BUDGETS),
+            "definitions": BED_OFFICIAL_DEFINITIONS,
+            **summaries,
+            "comparisons": comparisons,
+            "reproduces": {"B-BED": reproduces},
+            "provenance": meta,
+        },
+    )
+
+
+ERRORS_DEFINITIONS = {
+    "cells": (
+        "보완 5 §3: patients by list-match stratum (uniqueness.json) and by whether the episode reached the limit of 30"
+        " questions: n, the lost score (sum of 1 - tie-aware GTPA@1 at the stop) and its share of the policy's total"
+    ),
+    "confusions": (
+        "P1's patients whose top-ranked disease at the stop (`Scored.top`) is not the gold one: count per"
+        " gold -> answered pair, most frequent first, by stratum"
+    ),
+}
+
+
+def stage_errors(ctx: Context, limit: int | None) -> None:
+    started_utc, started, first = utc_now(), time.perf_counter(), len(ctx.timings)
+    p1cfg, p2cfgs = read_selected(ctx.out, len(ctx.patients), limit)
+    kb, n = ctx.kb, len(ctx.patients)
+    unique = np.fromiter((list_match_is_unique(kb, p) for p in ctx.patients), dtype=np.bool_, count=n)
+    counts = ctx.counts()
+    configs: dict[str, Config] = {"P1": p1cfg, **{c.name: c for c in p2cfgs if c.name in ("P2-binary", "P2-value")}}
+    out: dict[str, Any] = {}
+    for name, cfg in configs.items():
+        policy = cfg.policy(kb, ()) if isinstance(cfg, P1Config) else cfg.policy(kb, counts, ())
+        scored = ctx.score(f"errors {name}", policy, ())
+        lost = 1.0 - scored.column("gtpa1")
+        total = float(lost.sum())
+        at_limit = scored.il == MAX_IL
+        cells = {}
+        for sname, smask in (("unique", unique), ("not_unique", ~unique)):
+            for lname, lmask in (("reached_limit", at_limit), ("stopped_earlier", ~at_limit)):
+                mask = smask & lmask
+                cells[f"{sname}/{lname}"] = {
+                    "n": int(mask.sum()),
+                    "lost": float(lost[mask].sum()),
+                    "lost_share": float(lost[mask].sum()) / total if total > 0 else None,
+                }
+        entry: dict[str, Any] = {"n": n, "lost_total": total, "cells": cells}
+        if name == "P1":
+            if scored.top is None:
+                raise RuntimeError("P1's run records no ranking at the stop")
+            answered = scored.top[:, 0]
+            wrong = (answered != scored.gold) & ~scored.failed
+            for sname, smask in (("unique", unique), ("not_unique", ~unique)):
+                pairs: dict[tuple[str, str], int] = {}
+                for g, a in zip(scored.gold[wrong & smask], answered[wrong & smask], strict=True):
+                    key = (scored.diseases[int(g)], scored.diseases[int(a)])
+                    pairs[key] = pairs.get(key, 0) + 1
+                ranked = sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))
+                entry.setdefault("confusions", {})[sname] = {
+                    "wrong": int((wrong & smask).sum()),
+                    "pairs": [{"gold": g, "answered": a, "n": c} for (g, a), c in ranked],
+                }
+        out[name] = entry
+    meta = provenance(ctx, "errors", started_utc, started, first)
+    write_json(
+        ctx.out / "errors.json",
+        {"limit": limit, "definitions": ERRORS_DEFINITIONS, "policies": out, "provenance": meta},
+    )
+
+
 STAGE_RUNNERS = {
     "grid": stage_grid,
     "ablations": stage_ablations,
     "properties": stage_properties,
     "answer_rule": stage_answer_rule,
     "uniqueness": stage_uniqueness,
+    "bed_official": stage_bed_official,
+    "errors": stage_errors,
 }
 
 

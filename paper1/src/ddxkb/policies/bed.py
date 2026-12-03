@@ -56,7 +56,7 @@ import numpy as np
 from ddxkb.data import REPO_ROOT, Patient, read_release_json
 from ddxkb.kb import KB, BoolArray, DataType, FloatArray, IndexArray
 from ddxkb.policies.episode import Episode
-from ddxkb.simulator import AnswerMode, Hierarchy, StartInput, positive_codes
+from ddxkb.simulator import AnswerMode, Hierarchy, StartInput, positive_codes, present_values
 
 UNSEEN = 1e-7
 STOP_UTILITY = 0.01
@@ -379,6 +379,36 @@ def answer_difference(k: BedKnowledge, patient: Patient, asked: Iterable[str]) -
     return AnswerDifference(len(valued), len(negative), len(differing), len(filled))
 
 
+OFFICIAL_NEGATIVES = ("literal", "default_value", "uninformative")
+
+
+def official_findings(k: BedKnowledge, patient: Patient) -> Findings:
+    """The protocol's positive answers in BED's form (보완 5 §1): binary evidences the record holds and the
+    non-default values of the others; a multi-choice evidence keeps the last such value in its value order, as
+    BED's simulator keeps one value. Nothing is filled in from the true disease."""
+    kb = k.kb
+    out: Findings = {}
+    for code, values in present_values(kb, patient.evidences).items():
+        j = kb.evidence_index[code]
+        out[j] = () if kb.evidences[j].is_binary else (k.option_of(j, values[-1]),)
+    return out
+
+
+def official_negative_factor(k: BedKnowledge, j: int, rule: str) -> FloatArray:
+    """The likelihood of the protocol's "no" to a categorical or multi-choice evidence j under one of
+    OFFICIAL_NEGATIVES; a binary "no" is always `negative_factor`."""
+    if k.kb.evidences[j].is_binary or rule == "literal":
+        return k.negative_factor(j)
+    if rule == "uninformative":
+        return np.ones(k.kb.n_diseases)
+    if rule != "default_value":
+        raise ValueError(f"unknown negative rule {rule!r}")
+    option = k.option_of(j, k.kb.evidences[j].default)
+    if option == -1:
+        return np.ones(k.kb.n_diseases)
+    return np.where(k.known[:, j], k.option_probs[j][:, option], 1.0)
+
+
 def _posterior(likelihood: FloatArray, prior: FloatArray) -> FloatArray:
     joint = likelihood * prior
     total = float(joint.sum())
@@ -402,8 +432,17 @@ class BedPolicy:
     budgets: tuple[int, ...] = ()
     threshold: float = STOP_UTILITY
     max_questions: int = MAX_QUESTIONS
+    # None: BED's own simulator. Otherwise the protocol's answers with this rule for a valued "no" (보완 5 §1).
+    negative_rule: str | None = None
+    # 보완 5 §2: stop also when the top posterior reaches tau; `utility_stop` False drops the utility condition.
+    tau: float | None = None
+    utility_stop: bool = True
 
     def __post_init__(self) -> None:
+        if self.negative_rule is not None and self.negative_rule not in OFFICIAL_NEGATIVES:
+            raise ValueError(f"unknown negative rule {self.negative_rule!r}")
+        if self.tau is not None and not 0 < self.tau <= 1:
+            raise ValueError("tau must lie in (0, 1]")
         if self.max_questions < 0:
             raise ValueError("max_questions must be non-negative")
         if list(self.budgets) != sorted(set(self.budgets)):
@@ -429,7 +468,8 @@ class BedPolicy:
         first = kb.evidence_index[patient.initial]
         if not kb.evidences[first].is_binary:
             raise ValueError(f"initial evidence {patient.initial} is not binary")
-        findings = record_findings(k, patient)
+        official = self.negative_rule is not None
+        findings = official_findings(k, patient) if official else record_findings(k, patient)
         if first not in findings:
             raise ValueError(f"initial evidence {patient.initial} is not in the patient record")
         likelihood = k.positive_factor(first, None)
@@ -450,7 +490,9 @@ class BedPolicy:
             if n in self.budgets:
                 snapshots.append(q)
                 gains.append(best)
-            if stop is None and (n == self.max_questions or best < self.threshold or best <= 0.0):
+            low = self.utility_stop and best < self.threshold
+            sure = self.tau is not None and float(q.max()) >= self.tau
+            if stop is None and (n == self.max_questions or low or sure or best <= 0.0):
                 stop = (n + 1, q)
             if stop is not None and n >= last_budget:
                 break
@@ -464,7 +506,8 @@ class BedPolicy:
             questions.append(kb.evidences[j].code)
             answer = findings.get(j)
             if answer is None:
-                likelihood = likelihood * k.negative_factor(j)
+                rule = self.negative_rule
+                likelihood = likelihood * (official_negative_factor(k, j, rule) if rule else k.negative_factor(j))
                 continue
             for option in answer or (None,):
                 likelihood = likelihood * k.positive_factor(j, option)
