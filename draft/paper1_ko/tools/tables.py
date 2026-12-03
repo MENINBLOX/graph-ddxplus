@@ -2,7 +2,7 @@
 
     python3 tables.py <repo root> <output dir>
 
-Writes table1.md to table3.md and tableS1.md to tableS13.md. The supplementary tables are numbered in the order the
+Writes table1.md to table3.md and tableS1.md to tableS14.md. The supplementary tables are numbered in the order the
 text first cites them.
 """
 
@@ -231,11 +231,11 @@ write(
 
 # Table S4: paired comparisons on test
 PAIRS = [
-    ("P2-binary - P1", "P2, yes-or-no answers − P1", "Lists replaced by training frequencies"),
+    ("P2-binary - P1", "P2, yes-or-no answers − P1", "Probabilities estimated from training frequencies (prior, in-list and off-list probabilities together)"),
     ("P2-binary-agesex - P2-binary", "P2, yes-or-no answers, age and sex − P2, yes-or-no answers", "Age and sex added"),
     ("P2-value - P2-binary", "P2, answer values − P2, yes-or-no answers", "Answer values added"),
     ("P2-value-agesex - P2-value", "P2, answer values, age and sex − P2, answer values", "Age and sex added"),
-    ("B-BED - P2-value", "BED re-implementation − P2, answer values", "BED and its simulator"),
+    ("B-BED - P2-value", "BED re-implementation − P2, answer values", "Method, knowledge, stop condition and answer rule together"),
 ]
 ladder = dict(main["ladder"])
 rows = []
@@ -325,7 +325,7 @@ upper = table(["Method", "Answers", "Accuracy, % (95% CI)", "Evidence collected,
 ANSWER_PAIRS = [
     (ans["comparisons"]["P2-recorded - P2-value"], f"{RECORDED} \u2212 {NAME['P2-value']}", "Record status added to the answers"),
     (ans["comparisons"]["B-BED - P2-recorded"], f"{NAME['B-BED']} \u2212 {RECORDED}", "BED and the rest of its simulator"),
-    (dbase["B-BED"]["ladder"]["B-BED - P2-value"], f"{NAME['B-BED']} \u2212 {NAME['P2-value']}", "BED and its simulator"),
+    (dbase["B-BED"]["ladder"]["B-BED - P2-value"], f"{NAME['B-BED']} \u2212 {NAME['P2-value']}", "Method, knowledge, stop condition and answer rule together"),
 ]
 rows = []
 for r, label, factor in ANSWER_PAIRS:
@@ -370,17 +370,19 @@ write(
     ],
 )
 # Table S10: accuracy by disease on the test set
-names = {v["cond-name-fr"]: v["cond-name-eng"] for v in load(ROOT / "data/ddxplus/release_conditions.json").values()}
+conds = load(ROOT / "data/ddxplus/release_conditions.json").values()
+names = {v["cond-name-fr"]: v["cond-name-eng"] for v in conds}
+sev = {v["cond-name-fr"]: v["severity"] for v in conds}
 bd = {k: main[k]["by_disease"] for k in ("P1", "P2-binary", "P2-value")}
 bd["B-BED"] = bed["by_disease"]
 rows = []
 for d in sorted(bd["P1"], key=lambda d: (bd["P1"][d]["gtpa1"], names[d])):
-    rows.append([names[d], f"{bd['P1'][d]['n']:,}", *[f(100 * bd[k][d]["gtpa1"]) for k in ("P1", "P2-binary", "P2-value", "B-BED")]])
+    rows.append([names[d], sev[d], f"{bd['P1'][d]['n']:,}", *[f(100 * bd[k][d]["gtpa1"]) for k in ("P1", "P2-binary", "P2-value", "B-BED")]])
 write(
     "tableS10",
     "Supplementary Table S10. Accuracy for the true disease by disease on the test set",
-    table(["True disease", "Patients", "P1, %", "P2, yes-or-no answers, %", "P2, answer values, %", "BED re-implementation, %"], rows),
-    [ABBR_METHODS, "Sorted by the accuracy of P1. Each method at its own stop, as in Table 1."],
+    table(["True disease", "Severity", "Patients", "P1, %", "P2, yes-or-no answers, %", "P2, answer values, %", "BED re-implementation, %"], rows),
+    [ABBR_METHODS, "Sorted by the accuracy of P1. Each method at its own stop, as in Table 1. Severity as given in the public data, 1 being the most severe."],
 )
 
 # Table S11: BED under the answers of the official rules and the swapped stops, on validation
@@ -459,5 +461,23 @@ write(
     [
         "DDXPlus paper: reference [@ddxplus]. Code: the Casande-RL repository at commit 5279013 [@casande_code], the code of the interactive agents evaluated on DDXPlus by its authors. The rules in rows 3 to 7 are stated only in this code.",
     ],
+)
+# Table S14: characteristics of the patients
+pc = load(ROOT / "paper1/outputs/v3/patient_characteristics.json")
+def q(x):
+    return f"{x[1]:.0f} ({x[0]:.0f}{DASH}{x[2]:.0f})"
+rows = [
+    ["Patients", *[f"{pc[k]['n']:,}" for k in ("train", "validation")]],
+    ["Age, years, median (IQR)", *[q(pc[k]["age_quartiles"]) for k in ("train", "validation")]],
+    ["Female, %", *[f(100 * pc[k]["female_share"], 1) for k in ("train", "validation")]],
+    ["Positive evidences per patient, median (IQR)", *[q(pc[k]["positive_evidences_quartiles"]) for k in ("train", "validation")]],
+]
+for lvl, nd in pc["diseases_by_severity"].items():
+    rows.append([f"True disease of severity {lvl} ({nd} diseases), %", *[f(100 * pc[k]["severity_share"][lvl], 1) for k in ("train", "validation")]])
+write(
+    "tableS14",
+    "Supplementary Table S14. Characteristics of the patients in the training and validation sets",
+    table(["Characteristic", "Training set", "Validation set"], rows),
+    ["IQR, interquartile range.", "Positive evidences include the initial evidence; a categorical or multi-choice evidence recorded with its default value is not positive. Severity as given in the public data, 1 being the most severe. The test set is not described here because it was read only in the evaluation."],
 )
 print("tables written")

@@ -2,7 +2,7 @@
 
 | Comparison | Factor changed | Point | Accuracy difference, percentage points (95% CI) | Difference in evidence collected (95% CI) | Patients correct in only the first / only the second method |
 |---|---|---|---|---|---|
-| P2, yes-or-no answers − P1 | Lists replaced by training frequencies | At the stop | +0.16 (+0.09 to +0.22) | −3.08 (−3.11 to −3.05) | 1,057 / 819 |
+| P2, yes-or-no answers − P1 | Probabilities estimated from training frequencies (prior, in-list and off-list probabilities together) | At the stop | +0.16 (+0.09 to +0.22) | −3.08 (−3.11 to −3.05) | 1,057 / 819 |
 |  |  | After 5 questions | +17.05 (+16.79 to +17.30) | – | 29,293 / 8,448 |
 |  |  | After 10 questions | +8.63 (+8.44 to +8.80) | – | 14,559 / 3,550 |
 |  |  | After 20 questions | +1.61 (+1.53 to +1.70) | – | 2,890 / 972 |
@@ -34,7 +34,7 @@
 |  |  | Stop threshold 0.9 | +0.15 (+0.11 to +0.19) | −0.07 (−0.08 to −0.06) | 487 / 282 |
 |  |  | Stop threshold 0.95 | +0.07 (+0.04 to +0.10) | −0.08 (−0.09 to −0.08) | 293 / 196 |
 |  |  | Stop threshold 0.999 | −0.01 (−0.02 to 0.00) | −0.14 (−0.15 to −0.14) | 32 / 45 |
-| BED re-implementation − P2, answer values | BED and its simulator | At the stop | +0.16 (+0.12 to +0.21) | +0.38 (+0.36 to +0.40) | 473 / 252 |
+| BED re-implementation − P2, answer values | Method, knowledge, stop condition and answer rule together | At the stop | +0.16 (+0.12 to +0.21) | +0.38 (+0.36 to +0.40) | 473 / 252 |
 |  |  | After 5 questions | −6.25 (−6.44 to −6.05) | – | 4,614 / 13,023 |
 |  |  | After 10 questions | −0.71 (−0.78 to −0.65) | – | 584 / 1,543 |
 |  |  | After 20 questions | +0.09 (+0.06 to +0.12) | – | 220 / 99 |
