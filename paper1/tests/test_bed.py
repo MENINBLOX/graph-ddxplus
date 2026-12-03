@@ -27,6 +27,8 @@ from ddxkb.policies.bed import (
     answer_difference,
     count_knowledge,
     load_knowledge,
+    official_findings,
+    official_negative_factor,
     record_findings,
     text_default_codes,
 )
@@ -528,3 +530,31 @@ def test_bed_on_the_review_sample(real_kb: KB, shipped: BedKnowledge, validation
     assert not s.failed.any()
     g1 = round(100 * float(s.column("gtpa1_official").mean()), 2)
     assert (g1, round(float(s.il.mean()), 3)) == (99.42, 5.487)
+
+
+def test_official_answers_hold_no_default_value_and_fill_nothing_in(toy_kb: KB, toy: BedKnowledge) -> None:
+    ev = toy_kb.evidence_index
+    beta = toy_patient(["douleur", "douleur_lieu_@_tete", "douleur_lieu_@_dos", "trav1_@_N"], "douleur", "Beta")
+    found = official_findings(toy, beta)
+    assert ev["douleur"] in found and ev["douleur_lieu"] in found
+    assert ev["trav1"] not in found and ev["douleur_intens"] not in found
+
+
+def test_official_negative_rules(toy_kb: KB, toy: BedKnowledge) -> None:
+    j = toy_kb.evidence_index["trav1"]
+    assert np.array_equal(official_negative_factor(toy, j, "literal"), toy.negative_factor(j))
+    assert np.array_equal(official_negative_factor(toy, j, "uninformative"), np.ones(toy_kb.n_diseases))
+    default = official_negative_factor(toy, j, "default_value")
+    assert (default[~toy.known[:, j]] == 1.0).all() and (default <= 1.0).all()
+    with pytest.raises(ValueError):
+        official_negative_factor(toy, j, "other")
+
+
+def test_official_answers_and_the_posterior_stop(toy_kb: KB, toy: BedKnowledge) -> None:
+    alpha = toy_patient(["fievre", "trav1_@_N"], "fievre", "Alpha")
+    for rule in ("literal", "default_value", "uninformative"):
+        ep = BedPolicy(toy, negative_rule=rule).run(alpha)
+        assert 1 <= ep.il <= 31
+    assert BedPolicy(toy, tau=1e-9, utility_stop=False).run(alpha).il == 1
+    with pytest.raises(ValueError):
+        BedPolicy(toy, negative_rule="other")

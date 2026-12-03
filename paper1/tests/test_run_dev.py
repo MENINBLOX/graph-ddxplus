@@ -1189,8 +1189,20 @@ def test_development_never_writes_into_the_outputs_of_an_earlier_run(repo: Path,
     assert not (repo / inside).exists()
 
 
-def test_the_analyses_of_the_fourth_revision_run_after_the_three_earlier_stages() -> None:
-    assert STAGES == ("grid", "ablations", "properties", "answer_rule", "uniqueness") == tuple(run_dev.STAGE_RUNNERS)
+def test_the_later_analyses_run_after_the_three_earlier_stages() -> None:
+    assert (
+        STAGES
+        == (
+            "grid",
+            "ablations",
+            "properties",
+            "answer_rule",
+            "uniqueness",
+            "bed_official",
+            "errors",
+        )
+        == tuple(run_dev.STAGE_RUNNERS)
+    )
 
 
 def test_development_refuses_an_unsealed_environment(
