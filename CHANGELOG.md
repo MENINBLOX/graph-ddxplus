@@ -17,6 +17,8 @@ Entries describe impact on results and reproduction, not commit titles.
   - BED 시뮬레이터가 공식 규칙의 "아니오"를 양성으로 답한 응답을 세트 전체에서 센다(test 환자의 38.95%가 1개 이상 받음).
   - 응답 규칙의 효과를 validation에서 잰다(설계 '보완 4'). BED 시뮬레이터가 더 주는 정보(범주형·다중선택 evidence의 기록 여부)를 P2 값 단위에 주면 정확도 +0.10%p, 수집 evidence −0.30개다. BED 재구현과의 정확도 차이는 0.18%p에서 0.08%p로 준다.
   - validation 환자를 목록 대조로 정답이 하나로 정해지는지로 나눠 정확도를 낸다. P1이 잃은 점수의 59.28%가 정해지지 않는 7.65%의 환자에서 나온다(P1 87.76%, P2 값 단위 95.61%).
+  - BED에 공식 규칙의 답을 주는 평가와 종료 조건을 바꾼 평가를 validation에서 낸다(설계 '보완 5', `run_dev --stage bed_official`). "아니오"를 넣는 두 정의에서 BED는 99.19–99.53%로, 시뮬레이터 응답의 99.44%와 비슷하다. BED의 음성 식을 그대로 쓰면 7,072명에서 사후분포가 사라진다. P2를 BED와 같은 기준(기대 정보이득 0.01 nats)에서 멈추면 BED와의 차이는 0.18%p에서 0.06%p로 준다.
+  - P1이 잃은 점수를 목록 대조 결과와 질문 상한 도달로 나누고 오답 질환 쌍을 센다(`--stage errors`). 목록으로 정답이 정해지는 환자에서 잃은 점수는 대부분 질문 상한에 이른 1,513명에서 나온다.
   - 재현 경로: `run_dev` → `freeze` → `run_eval`. 동결은 `paper1/configs/protocol_v3_frozen.yaml`, 산출은 `paper1/outputs/v3/`다. 데이터셋 성질은 `paper1/reference/dataset_properties.py`가 낸다. 추가 분석은 `run_dev --stage answer_rule`, 이어서 `--stage uniqueness`로 돌리고 `outputs/v3/dev/answer_rule.json`, `uniqueness.json`에 쓴다(기존 산출과 환자 단위로 대조한 뒤에만 쓴다).
   - 평가 게이트: 선택 실행 뒤 `paper1/src`가 바뀌었거나, P1 설정이 9개 후보 밖이거나, τ·λ가 코드 상수와 다르면 동결과 평가를 거부한다.
 - **review**: 사전 그래프 대비 혼합 추출의 비용과 기전을 측정했다. 구축 비용은 혼합 약 136시간(GPU 생성 127시간) 대 사전 약 0.45시간(CPU)이다. 혼합 간선의 86.9%가 사전 그래프에도 있고, 희귀질환 개발 세트에서 혼합의 우세는 혼합 전용 간선 없이도 대부분 유지된다(LLM의 역할은 소견 선택 쪽). HPO 주석 일치율은 혼합 12.6%, 사전 7.8%로 둘 다 감사한 구 그래프보다 낮아, 구 감사 결과(29.5%)를 주 시스템에 옮겨 읽을 수 없다. 의료진 판정용 혼합 그래프 간선 100개 블라인드 시트(`docs/audit/smix_audit_*`)를 준비했다(판정 전).
