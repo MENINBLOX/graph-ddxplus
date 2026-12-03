@@ -2,7 +2,7 @@
 
     python3 tables.py <repo root> <output dir>
 
-Writes table1.md to table3.md and tableS1.md to tableS9.md. The supplementary tables are numbered in the order the
+Writes table1.md to table3.md and tableS1.md to tableS13.md. The supplementary tables are numbered in the order the
 text first cites them.
 """
 
@@ -367,6 +367,97 @@ write(
     [
         f"CI, confidence interval; {ABBR_METHODS}",
         "Singled out: the true disease is the only disease whose list holds every positive evidence of the patient. Lost score: the sum over patients of 1 minus the accuracy score.",
+    ],
+)
+# Table S10: accuracy by disease on the test set
+names = {v["cond-name-fr"]: v["cond-name-eng"] for v in load(ROOT / "data/ddxplus/release_conditions.json").values()}
+bd = {k: main[k]["by_disease"] for k in ("P1", "P2-binary", "P2-value")}
+bd["B-BED"] = bed["by_disease"]
+rows = []
+for d in sorted(bd["P1"], key=lambda d: (bd["P1"][d]["gtpa1"], names[d])):
+    rows.append([names[d], f"{bd['P1'][d]['n']:,}", *[f(100 * bd[k][d]["gtpa1"]) for k in ("P1", "P2-binary", "P2-value", "B-BED")]])
+write(
+    "tableS10",
+    "Supplementary Table S10. Accuracy for the true disease by disease on the test set",
+    table(["True disease", "Patients", "P1, %", "P2, yes-or-no answers, %", "P2, answer values, %", "BED re-implementation, %"], rows),
+    [ABBR_METHODS, "Sorted by the accuracy of P1. Each method at its own stop, as in Table 1."],
+)
+
+# Table S11: BED under the answers of the official rules and the swapped stops, on validation
+bo = load(DEV / "bed_official.json")
+RUNS = [
+    ("B-BED", "BED re-implementation", "BED simulator", "Utility below 0.01"),
+    ("B-BED-official-literal", "BED re-implementation", "Official; \"no\" with BED's negative formula", "Utility below 0.01"),
+    ("B-BED-official-default_value", "BED re-implementation", "Official; \"no\" as the default value", "Utility below 0.01"),
+    ("B-BED-official-uninformative", "BED re-implementation", "Official; \"no\" without information", "Utility below 0.01"),
+    ("B-BED-stop-tau", "BED re-implementation", "BED simulator", "Posterior 0.99"),
+    ("P2-value", NAME["P2-value"], "Official", "Posterior 0.99"),
+    ("P2-value-stop-utility", NAME["P2-value"], "Official", "Information gain below 0.01 nats"),
+    ("P2-recorded", "P2, answer values and record status", "Official and record status", "Posterior 0.99"),
+    ("P2-recorded-stop-utility", "P2, answer values and record status", "Official and record status", "Information gain below 0.01 nats"),
+]
+rows = []
+for key, label, answers, stop in RUNS:
+    r = bo[key]
+    rows.append([label, answers, stop, pct_ci(r["stop"]["gtpa1"]), mean_ci(r["stop"]["il"]), f(100 * r["budgets"]["30"]["gtpa1"]["estimate"])])
+upper = table(["Method", "Answers", "Stop", "Accuracy, % (95% CI)", "Evidence collected, mean (95% CI)", "Accuracy after 30 questions, %"], rows)
+LAB = {k: f"{lab} ({ans}; {st.lower()})" for k, lab, ans, st in RUNS}
+rows = []
+for name, c in bo["comparisons"].items():
+    a, b = name.split(" - ")
+    st = c["stop"]
+    rows.append([LAB[a], LAB[b], diff_ci(st["gtpa1_diff_interval"]), diff_ci(st["il_diff"], 1.0)])
+lower = table(["First method", "Second method", "Accuracy difference at the stop, percentage points (95% CI)", "Difference in evidence collected (95% CI)"], rows)
+write(
+    "tableS11",
+    f"Supplementary Table S11. BED re-implementation under the answers of the official rules and with the stop conditions exchanged, on the validation set ({bo['B-BED']['n']:,} patients)",
+    upper + "\n\n" + lower,
+    [
+        "CI, confidence interval; P2, frequency-based method; BED, Bayesian experimental design.",
+        f"Official answers: a binary evidence is positive when recorded, a categorical or multi-choice evidence when recorded with a value other than its default; nothing is filled in from the true disease. The three rules differ only in the likelihood of a \"no\" to a categorical or multi-choice evidence: BED's own negative formula; the share of the default value in the training patients of each disease that has the evidence, and 1 for the others; or 1 for every disease. Record status: whether the patient record holds a categorical or multi-choice evidence with any value. With BED's negative formula the probabilities of all diseases became 0 in {bo["B-BED-official-literal"]["failures"]:,} patients, counted as wrong. Question choice does not depend on the stop. The lower part gives the first method minus the second on the same patients; differences were computed before rounding.",
+    ],
+)
+
+# Table S12: where P1 loses score, on validation
+er = load(DEV / "errors.json")["policies"]
+CELLS = [("unique/stopped_earlier", "Singled out", "Before the limit"), ("unique/reached_limit", "Singled out", "At the limit"), ("not_unique/stopped_earlier", "Not singled out", "Before the limit"), ("not_unique/reached_limit", "Not singled out", "At the limit")]
+rows = []
+for cell, lists, limit in CELLS:
+    rows.append([lists, limit, *[f"{er[k]['cells'][cell]['n']:,} / {f(100 * er[k]['cells'][cell]['lost_share'], 1)}" for k in ("P1", "P2-binary", "P2-value")]])
+upper = table(["Lists single out the true disease", "Episode ended", "P1: patients / share of lost score, %", "P2, yes-or-no answers", "P2, answer values"], rows)
+rows = []
+for stratum, lab in (("unique", "Singled out"), ("not_unique", "Not singled out")):
+    for pr in er["P1"]["confusions"][stratum]["pairs"][:5]:
+        rows.append([lab, names[pr["gold"]], names[pr["answered"]], f"{pr['n']:,}"])
+lower = table(["Lists single out the true disease", "True disease", "Disease ranked first by P1", "Patients"], rows)
+write(
+    "tableS12",
+    "Supplementary Table S12. Where the score is lost on the validation set",
+    upper + "\n\n" + lower,
+    [
+        f"{ABBR_METHODS}",
+        "Episode ended at the limit: 30 questions were asked after the initial evidence. Lost score: the sum over patients of 1 minus the accuracy score. The lower part gives the five most frequent pairs of true disease and the disease P1 ranks first, among patients P1 ranks wrongly first, with ties broken in the listed order of the public data.",
+        f"P1 ranked a wrong disease first in {er['P1']['confusions']['unique']['wrong']:,} patients singled out by the lists and {er['P1']['confusions']['not_unique']['wrong']:,} patients not singled out.",
+    ],
+)
+# Table S13: where the rules of the interactive evaluation are stated
+C = "Casande-RL, chloe/simulator/simulator.py"
+rows = [
+    ["The agent starts with age, sex and one initial evidence", "Section 4.2; Appendix I.1", f"{C}, lines 1517{DASH}1535", "Same"],
+    ["At most 30 questions after the initial evidence; the evidence collected counts the initial evidence", "Section 4.2; Appendix H, equation 7", f"{C}, lines 1421, 2155, 2493; run_configs/config1_eng.yaml, line 24", "Same"],
+    ["A binary evidence is positive when recorded", "Not stated", f"{C}, lines 2023{DASH}2026", "Same"],
+    ["A categorical evidence gives its value, a multi-choice evidence all its values", "Appendix I.1 (record format)", f"{C}, lines 2028{DASH}2058", "Same; BED's simulator gives the last value of a multi-choice evidence"],
+    ["An evidence not recorded, or recorded with its default value, is negative", "Appendix I.1 (default value)", f"{C}, lines 2031{DASH}2045", "Same; BED's simulator answers a recorded default value as positive and fills in the evidences of the true disease"],
+    ["Answers to sub-questions are not filled in from other answers", "Not stated", f"{C}, lines 1917{DASH}1972 fill them in", "Same as the official rules; the filling rule is a sensitivity analysis"],
+    ["The same question is not asked again", "Not stated", "Masked by the agents (Casande-RL, run_configs/config1_eng.yaml, line 59)", "Same"],
+    ["Accuracy for the true disease (GTPA@1)", "Section 4.3; Appendix H", "Not applicable", "Ties share the score; the official formula is in Supplementary Table S2"],
+]
+write(
+    "tableS13",
+    "Supplementary Table S13. Where the rules of the interactive evaluation are stated",
+    table(["Rule", "DDXPlus paper", "Code", "This study"], rows),
+    [
+        "DDXPlus paper: reference [@ddxplus]. Code: the Casande-RL repository at commit 5279013 [@casande_code], the code of the interactive agents evaluated on DDXPlus by its authors. The rules in rows 3 to 7 are stated only in this code.",
     ],
 )
 print("tables written")
