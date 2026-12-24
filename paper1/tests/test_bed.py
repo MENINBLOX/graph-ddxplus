@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import itertools
 import json
@@ -400,6 +401,23 @@ def test_a_vanished_posterior_raises(toy_kb: KB) -> None:
     k = count_knowledge(toy_kb, train, TOY_TEXT_DEFAULTS)
     with pytest.raises(BedDeadEnd):
         BedPolicy(k).run(toy_patient(["toux"], "toux", "Alpha"))
+
+
+def test_a_posterior_that_vanishes_after_the_stop_keeps_the_stop(
+    toy: BedKnowledge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alpha = toy_patient(["fievre", "trav1_@_N"], "fievre", "Alpha")
+    policy = BedPolicy(toy, threshold=10.0, negative_rule="literal")
+    stopped = policy.run(alpha)
+    assert stopped.il == 1
+    monkeypatch.setattr(BedKnowledge, "negative_factor", lambda self, j: np.zeros(self.kb.n_diseases))
+    monkeypatch.setattr(BedKnowledge, "positive_factor", lambda self, j, option: np.asarray(self.binary[:, j]))
+    ep = dataclasses.replace(policy, budgets=(0, 1, 30)).run(alpha)
+    assert ep.il == 1
+    np.testing.assert_array_equal(ep.posterior, stopped.posterior)
+    np.testing.assert_array_equal(ep.budget_posteriors[-1], stopped.posterior)
+    with pytest.raises(BedDeadEnd):
+        dataclasses.replace(policy, threshold=1e-9).run(alpha)
 
 
 def test_scored_like_any_policy(toy_kb: KB, toy: BedKnowledge) -> None:
