@@ -17,7 +17,7 @@ Entries describe impact on results and reproduction, not commit titles.
   - BED 시뮬레이터가 공식 규칙의 "아니오"를 양성으로 답한 응답을 세트 전체에서 센다(test 환자의 38.95%가 1개 이상 받음).
   - 응답 규칙의 효과를 validation에서 잰다(설계 '보완 4'). BED 시뮬레이터가 더 주는 정보(범주형·다중선택 evidence의 기록 여부)를 P2 값 단위에 주면 정확도 +0.10%p, 수집 evidence −0.30개다. BED 재구현과의 정확도 차이는 0.18%p에서 0.08%p로 준다.
   - validation 환자를 목록 대조로 정답이 하나로 정해지는지로 나눠 정확도를 낸다. P1이 잃은 점수의 59.28%가 정해지지 않는 7.65%의 환자에서 나온다(P1 87.76%, P2 값 단위 95.61%).
-  - BED에 공식 규칙의 답을 주는 평가와 종료 조건을 바꾼 평가를 validation에서 낸다(설계 '보완 5', `run_dev --stage bed_official`). "아니오"를 넣는 두 정의에서 BED는 99.19–99.53%로, 시뮬레이터 응답의 99.44%와 비슷하다. BED의 음성 식을 그대로 쓰면 7,072명에서 사후분포가 사라진다. P2를 BED와 같은 기준(기대 정보이득 0.01 nats)에서 멈추면 BED와의 차이는 0.18%p에서 0.06%p로 준다.
+  - BED에 공식 규칙의 답을 주는 평가와 종료 조건을 바꾼 평가를 validation에서 낸다(설계 '보완 5', `run_dev --stage bed_official`). "아니오"를 넣는 두 정의에서 BED는 99.19–99.53%로, 시뮬레이터 응답의 99.44%와 비슷하다. BED의 음성 식을 그대로 쓰면 62.57%로 떨어진다. 종료 뒤에 사후분포가 사라진 환자를 실패로 세던 집계를 고친 값이다(이전 표기: 실패 7,072명, 57.67%). P2를 BED와 같은 기준(기대 정보이득 0.01 nats)에서 멈추면 BED와의 차이는 0.18%p에서 0.06%p로 준다.
   - P1이 잃은 점수를 목록 대조 결과와 질문 상한 도달로 나누고 오답 질환 쌍을 센다(`--stage errors`). 목록으로 정답이 정해지는 환자에서 잃은 점수는 대부분 질문 상한에 이른 1,513명에서 나온다.
   - 재현 경로: `run_dev` → `freeze` → `run_eval`. 동결은 `paper1/configs/protocol_v3_frozen.yaml`, 산출은 `paper1/outputs/v3/`다. 데이터셋 성질은 `paper1/reference/dataset_properties.py`가 낸다. 추가 분석은 `run_dev --stage answer_rule`, 이어서 `--stage uniqueness`로 돌리고 `outputs/v3/dev/answer_rule.json`, `uniqueness.json`에 쓴다(기존 산출과 환자 단위로 대조한 뒤에만 쓴다).
   - 평가 게이트: 선택 실행 뒤 `paper1/src`가 바뀌었거나, P1 설정이 9개 후보 밖이거나, τ·λ가 코드 상수와 다르면 동결과 평가를 거부한다.

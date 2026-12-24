@@ -425,7 +425,9 @@ class BedPolicy:
     (none above 0 counts as below), or after `max_questions` questions; IL counts the initial evidence. For each
     budget b the posterior after exactly b questions is recorded with the largest candidate utility there: the
     trajectory continues past the stop with BED's choice, and once no candidate has a positive utility BED has
-    nothing to ask, so later budgets hold that posterior. An episode whose posterior vanishes raises BedDeadEnd.
+    nothing to ask, so later budgets hold that posterior. An episode whose posterior vanishes
+    before its stop raises BedDeadEnd; one whose posterior vanishes after it keeps its stop, and later budgets hold
+    the last posterior.
     """
 
     knowledge: BedKnowledge
@@ -482,8 +484,16 @@ class BedPolicy:
         stop: tuple[int, FloatArray] | None = None
         last_budget = self.budgets[-1] if self.budgets else 0
         while True:
-            q = _posterior(likelihood, k.prior)
             n = len(questions)
+            try:
+                q = _posterior(likelihood, k.prior)
+            except BedDeadEnd:
+                if stop is None:
+                    raise
+                unreached = len(self.budgets) - len(snapshots)
+                snapshots += [q] * unreached
+                gains += [0.0] * unreached
+                break
             utility = k.utilities(q)
             open_ = k.known[candidates].any(axis=0) & ~asked
             best = max(float(utility[open_].max()), 0.0) if open_.any() else 0.0
