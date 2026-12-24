@@ -16,7 +16,7 @@ REFS = {
     "diaggym": "Qiu P, Wu C, Liu J, Zheng Q, Liao Y, Wang H, et al. Evolving interactive diagnostic agents in a virtual clinical environment [Preprint]. arXiv:2510.24654v2. 2026 [cited 2026 Nov 15]. Available from: https://arxiv.org/abs/2510.24654",
     "synthea": "Walonoski J, Kramer M, Nichols J, Quina A, Moesel C, Hall D, Duffett C, Dube K, Gallagher T, McLachlan S. Synthea: An approach, method, and software mechanism for generating synthetic patients and the synthetic electronic health care record. J Am Med Inform Assoc. 2018 Mar 1;25(3):230-238. doi: 10.1093/jamia/ocx079. Erratum in: J Am Med Inform Assoc. 2018 Jul 1;25(7):921. doi: 10.1093/jamia/ocx147. PMID: 29025144; PMCID: PMC7651916.",
     "bed": "Guan H, Baral C. A Bayesian approach for medical inquiry and disease inference in automated differential diagnosis [Preprint]. arXiv:2110.08393v2. 2021 [cited 2026 Nov 15]. Available from: https://arxiv.org/abs/2110.08393",
-    "ddxplus_data": "Fansi Tchango A, Goel R, Wen Z, Martel J, Ghosn J. DDXPlus Dataset [dataset]. Version 15. figshare; 2022. doi:10.6084/m9.figshare.20043374.v15",
+    "ddxplus_data": "Fansi Tchango A, Goel R, Wen Z, Martel J, Ghosn J. DDXPlus Dataset [dataset]. Version 14. figshare; 2022. doi:10.6084/m9.figshare.20043374.v14",
     "streambench": "Wu CK, Tam ZR, Lin CY, Chen YN, Lee HY. StreamBench: towards benchmarking continuous improvement of language agents. Adv Neural Inf Process Syst. 2024;37:107039-63. doi:10.52202/079017-3398",
     "ddxplus_code": "Mila - Quebec AI Institute. ddxplus [software]. GitHub; commit 69e8cf5 [updated 2026 Nov 1; cited 2026 Nov 15]. Available from: https://github.com/mila-iqia/ddxplus",
     "casande_code": "Mila - Quebec AI Institute. Casande-RL [software]. GitHub; commit 5279013 [updated 2023 May 9; cited 2026 Nov 15]. Available from: https://github.com/mila-iqia/Casande-RL",
@@ -26,5 +26,6 @@ REFS = {
     "mcnemar1947": "McNEMAR Q. Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika. 1947 Jun;12(2):153-7. doi: 10.1007/BF02295996. PMID: 20254758.",
     "cotcagent": "Deng Z, Xu C, Zhong X, Huang Q. COTCAgent: preventive consultation via probabilistic chain-of-thought completion [Preprint]. arXiv:2605.15016v2. 2026 [cited 2026 Nov 15]. Available from: https://arxiv.org/abs/2605.15016",
     "cardi": "Zhou Y, Zhou H, Zhang J, Wang K, Rao Z, Wang M, et al. Beyond uncertainty reduction: calibrated planning for interactive diagnosis [Preprint]. arXiv:2608.27847v2. 2026 [cited 2026 Nov 15]. Available from: https://arxiv.org/abs/2608.27847",
+    "mobayes": "Kesmen Y, Elhassan F, Ma J, Stalhandske J, Chang Y, Sasu D, et al. MoBayes: a modular Bayesian framework for separating reasoning from language in conversational clinical decision support [Preprint]. arXiv:2604.20022. 2026 [cited 2026 Dec 24]. Available from: https://arxiv.org/abs/2604.20022",
     "geirhos2020": "Geirhos R, Jacobsen JH, Michaelis C, Zemel R, Brendel W, Bethge M, et al. Shortcut learning in deep neural networks. Nat Mach Intell. 2020;2(11):665-73. doi:10.1038/s42256-020-00257-z",
 }

@@ -2,7 +2,7 @@
 
     python3 tools/build_ms.py            # from draft/paper1_ko, with the repository two levels up
 
-Tables come from `tables.py` over the evaluation outputs; {{TABLE1}}-{{TABLE3}} in the sections are replaced by
+Tables come from `tables.py` over the evaluation outputs; {{TABLE1}}-{{TABLE4}} in the sections are replaced by
 them and the supplementary tables follow the Supplementary Methods. Citations [@key; @key] are numbered in order
 of first appearance ([1,2], runs of three or more as [1-3]) and {{REFERENCES}} becomes the Vancouver list of
 `refs.py`. Every output is rewritten; nothing is edited by hand in draft.md, tables/ or figures/.
@@ -64,7 +64,7 @@ def main() -> None:
     tables.mkdir(exist_ok=True)
     subprocess.run([sys.executable, str(HERE / "tables.py"), str(ROOT), str(tables)], check=True)
     parts = {name: (DRAFT / "sections" / f"{name}.md").read_text().strip() for name in SECTIONS}
-    for k in ("1", "2", "3"):
+    for k in ("1", "2", "3", "4"):
         parts["30_results"] = parts["30_results"].replace("{{TABLE%s}}" % k, (tables / f"table{k}.md").read_text().strip())
     supplementary = [(tables / f"tableS{i}.md").read_text().strip() for i in range(1, 15)]
     parts["80_supp_methods"] = "## Supplementary Material\n\n" + parts["80_supp_methods"].replace(

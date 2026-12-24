@@ -2,7 +2,7 @@
 
     python3 tables.py <repo root> <output dir>
 
-Writes table1.md to table3.md and tableS1.md to tableS14.md. The supplementary tables are numbered in the order the
+Writes table1.md to table4.md and tableS1.md to tableS14.md. The supplementary tables are numbered in the order the
 text first cites them.
 """
 
@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 DEV = ROOT / "paper1/outputs/v3/dev"
 EVAL = ROOT / "paper1/outputs/v3/eval/T"
+POST = ROOT / "paper1/outputs/v3/posthoc/T"
 MINUS = "−"
 DASH = "–"
 TAUS = ("0.9", "0.95", "0.99", "0.999")
@@ -141,7 +142,25 @@ write(
     ],
 )
 
-# Table 3: reported results and conditions, with this study's rows from the outputs
+# Table 3: evidences outside the list of the true disease added to the records, on test
+off = load(POST / "off_list.json")
+rows = []
+for key, label in (("P1", NAME["P1"]), ("P1-eps-1e-2", f"P1 with ε = {eps_label(0.01)}"), ("P2-binary", NAME["P2-binary"]), ("P2-value", NAME["P2-value"])):
+    rows.append([label, "0", pct_ci(off[key]["0"]["gtpa1"]), DASH, DASH, DASH, DASH])
+    for k in ("1", "3"):
+        r = off[key][k]
+        rows.append(["", k, pct_ci(r["all"]["gtpa1"]), diff_ci(r["difference"]["gtpa1_diff_interval"]), f"{r['asked']['n']:,} ({f(100 * r['asked']['share'])})", f(100 * r["asked_before"]["gtpa1"]["estimate"]), pct_ci(r["asked_after"]["gtpa1"])])
+write(
+    "table3",
+    f"Table 3. Accuracy on the test set after adding positive evidences outside the list of the true disease ({off['P1']['0']['n']:,} patients)",
+    table(["Method", "Evidences added", "Accuracy, all patients, % (95% CI)", "Difference from no added evidence, percentage points (95% CI)", "Patients asked about an added evidence, n (%)", "Accuracy of these patients before adding, %", "Accuracy of these patients after adding, % (95% CI)"], rows),
+    [
+        f"CI, confidence interval; {ABBR_METHODS.replace('; BED, Bayesian experimental design', '')} ε, probability of “yes” for an evidence outside the list; P1 uses 10^{MINUS}4^.",
+        "The added evidences are yes-or-no evidences drawn at random for each patient. The patients asked about an added evidence differ between the methods, and are the same with and without the added evidences.",
+    ],
+)
+
+# Table 4: reported results and conditions, with this study's rows from the outputs
 WHOLE = [
     ["*Whole test set, up to 30 questions after the initial evidence*", "", "", "", "", "", "", ""],
     ["AARLC [@aarlc]^b)^", "Training patients", "134,529", "Age, sex, initial evidence", "Patient record with values", "30", "99.21", "6.73"],
@@ -163,12 +182,13 @@ OTHER = [
     ["*Other conditions*", "", "", "", "", "", "", ""],
     ["COTCAgent [@cotcagent]^d)^", "Public lists", "1,000", "Initial evidence", "Patient record, yes or no", "10", f"39.6{DASH}60.4", f"6.65{DASH}7.80"],
     ["CaRDI [@cardi]^e)^", "Training frequencies and an LLM prior", "490", "Age, sex, initial evidence", "Patient record with values", "10", f"96.12{DASH}96.69", f"4.54{DASH}4.64"],
-    ["MEDDxAgent [@meddxagent]^f)^", "LLM with retrieval and example patients", "100", "Age, sex, chief complaint", "LLM patient simulator", "15", "86", "NR"],
-    ["StreamBench [@streambench]^g)^", "LLM", "1,764", "Full patient record", "None", "0", f"70.64{DASH}92.01", "NA"],
+    ["MoBayes [@mobayes]^f)^", "Training frequencies and an LLM", "100", "Chief complaint", "LLM patient simulators", "NR", f"81{DASH}82", "NR"],
+    ["MEDDxAgent [@meddxagent]^g)^", "LLM with retrieval and example patients", "100", "Age, sex, chief complaint", "LLM patient simulator", "15", "86", "NR"],
+    ["StreamBench [@streambench]^h)^", "LLM", "1,764", "Full patient record", "None", "0", f"70.64{DASH}92.01", "NA"],
 ]
 write(
-    "table3",
-    "Table 3. Results reported on DDXPlus and their evaluation conditions",
+    "table4",
+    "Table 4. Results reported on DDXPlus and their evaluation conditions",
     table(["Study", "Knowledge used", "Patients evaluated", "Input at start", "Answers", "Question limit", "Accuracy, %", "Evidence collected, mean^a)^"], WHOLE + ours + OTHER),
     [
         "AARLC, adaptive alignment of reinforcement learning and classification; BASD, baseline automatic symptom detection; BED, Bayesian experimental design; P1, list-based method; P2, frequency-based method; LLM, large language model; NR, not reported; NA, not applicable.",
@@ -177,8 +197,9 @@ write(
         "^c)^Model trained to predict the true disease, and BED; values from Table 1 of the CASANDE paper [@casande].",
         "^d)^Two baselines re-implemented in that paper that score diseases from the public lists without learned weights (its Table 3 and Table A4); how the 1,000 patients were drawn is not stated; the reported 5.65–6.80 questions after the initial evidence are shown with the initial evidence added.",
         "^e)^Patients from the test set; range over three LLMs; the reported 3.54–3.64 questions after the initial evidence are shown with the initial evidence added.",
-        "^f)^GPT-4o on the interactive task with up to 15 questions; the paper does not name the split.",
-        "^g)^Patients from the test set, 36 per disease; GPT-4o, from zero-shot prompting to the best reported method, which uses as examples its own earlier answers on test patients that feedback marked as correct.",
+        "^f)^The method with GPT-5.4-nano as its language module, under two patient simulators that answer in free text.",
+        "^g)^GPT-4o on the interactive task with up to 15 questions; the paper does not name the split.",
+        "^h)^Patients from the test set, 36 per disease; GPT-4o, from zero-shot prompting to the best reported method, which uses as examples its own earlier answers on test patients that feedback marked as correct.",
     ],
 )
 
@@ -385,13 +406,14 @@ write(
     [ABBR_METHODS, "Sorted by the accuracy of P1. Each method at its own stop, as in Table 1. Severity as given in the public data, 1 being the most severe."],
 )
 
-# Table S11: BED under the answers of the official rules and the swapped stops, on validation
-bo = load(DEV / "bed_official.json")
+# Table S11: BED under the answers of the official rules and the swapped stops, on test
+bo = load(POST / "bed_official.json")
 RUNS = [
     ("B-BED", "BED re-implementation", "BED simulator", "Utility below 0.01"),
     ("B-BED-official-literal", "BED re-implementation", "Official; \"no\" with BED's negative formula", "Utility below 0.01"),
     ("B-BED-official-default_value", "BED re-implementation", "Official; \"no\" as the default value", "Utility below 0.01"),
     ("B-BED-official-uninformative", "BED re-implementation", "Official; \"no\" without information", "Utility below 0.01"),
+    ("B-BED-official-list_consistent", "BED re-implementation", "Official; \"no\" as the default value, utilities included", "Utility below 0.01"),
     ("B-BED-stop-tau", "BED re-implementation", "BED simulator", "Posterior 0.99"),
     ("P2-value", NAME["P2-value"], "Official", "Posterior 0.99"),
     ("P2-value-stop-utility", NAME["P2-value"], "Official", "Information gain below 0.01 nats"),
@@ -412,11 +434,11 @@ for name, c in bo["comparisons"].items():
 lower = table(["First method", "Second method", "Accuracy difference at the stop, percentage points (95% CI)", "Difference in evidence collected (95% CI)"], rows)
 write(
     "tableS11",
-    f"Supplementary Table S11. BED re-implementation under the answers of the official rules and with the stop conditions exchanged, on the validation set ({bo['B-BED']['n']:,} patients)",
+    f"Supplementary Table S11. BED re-implementation under the answers of the official rules and with the stop conditions exchanged, on the test set ({bo['B-BED']['n']:,} patients)",
     upper + "\n\n" + lower,
     [
         "CI, confidence interval; P2, frequency-based method; BED, Bayesian experimental design.",
-        f"Official answers: a binary evidence is positive when recorded, a categorical or multi-choice evidence when recorded with a value other than its default; nothing is filled in from the true disease. The three rules differ only in the likelihood of a \"no\" to a categorical or multi-choice evidence: BED's own negative formula; the share of the default value in the training patients of each disease that has the evidence, and 1 for the others; or 1 for every disease. Record status: whether the patient record holds a categorical or multi-choice evidence with any value. Question choice does not depend on the stop. The lower part gives the first method minus the second on the same patients; differences were computed before rounding.",
+        f"Official answers: a binary evidence is positive when recorded, a categorical or multi-choice evidence when recorded with a value other than its default; nothing is filled in from the true disease. The first three rules differ only in the likelihood of a \"no\" to a categorical or multi-choice evidence: BED's own negative formula; the share of the default value in the training patients of each disease that has the evidence, and 1 for the others; or 1 for every disease. The fourth uses the second rule and also chooses questions with it. Record status: whether the patient record holds a categorical or multi-choice evidence with any value. Question choice does not depend on the stop. The lower part gives the first method minus the second on the same patients; differences were computed before rounding.",
     ],
 )
 

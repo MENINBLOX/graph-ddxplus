@@ -1,34 +1,20 @@
-**Table 3. Results reported on DDXPlus and their evaluation conditions**
+**Table 3. Accuracy on the test set after adding positive evidences outside the list of the true disease (134,529 patients)**
 
-| Study | Knowledge used | Patients evaluated | Input at start | Answers | Question limit | Accuracy, % | Evidence collected, mean^a)^ |
-|---|---|---|---|---|---|---|---|
-| *Whole test set, up to 30 questions after the initial evidence* |  |  |  |  |  |  |  |
-| AARLC [@aarlc]^b)^ | Training patients | 134,529 | Age, sex, initial evidence | Patient record with values | 30 | 99.21 | 6.73 |
-| BASD [@ddxplus; @basd]^b)^ | Training patients | 134,529 | Age, sex, initial evidence | Patient record with values | 30 | 97.15 | 17.99 |
-| Diaformer [@diaformer]^c)^ | Training patients | 134,529 | Initial evidence | Patient record with values | 30 | 91.81 | 18.45 |
-| CASANDE [@casande]^c)^ | Training patients | 134,529 | Age, sex, initial evidence | Patient record with values, sub-question answers filled in | 30 | 98.8 | 19.53 |
-| BED [@bed]^c)^ | Public lists and training frequencies | 134,529 | Initial evidence | BED simulator | 30 | 99.47 | 5.47 |
-| This study, list-based method (P1) | Public lists | 134,529 | Initial evidence | Patient record, yes or no | 30 | 98.44 | 10.35 |
-| This study, P2, answer values, age and sex | Training frequencies | 134,529 | Age, sex, initial evidence | Patient record with values | 30 | 99.29 | 4.97 |
-| This study, BED re-implementation | Public lists and training frequencies | 134,529 | Initial evidence | BED simulator | 30 | 99.47 | 5.48 |
-| *Other conditions* |  |  |  |  |  |  |  |
-| COTCAgent [@cotcagent]^d)^ | Public lists | 1,000 | Initial evidence | Patient record, yes or no | 10 | 39.6–60.4 | 6.65–7.80 |
-| CaRDI [@cardi]^e)^ | Training frequencies and an LLM prior | 490 | Age, sex, initial evidence | Patient record with values | 10 | 96.12–96.69 | 4.54–4.64 |
-| MEDDxAgent [@meddxagent]^f)^ | LLM with retrieval and example patients | 100 | Age, sex, chief complaint | LLM patient simulator | 15 | 86 | NR |
-| StreamBench [@streambench]^g)^ | LLM | 1,764 | Full patient record | None | 0 | 70.64–92.01 | NA |
+| Method | Evidences added | Accuracy, all patients, % (95% CI) | Difference from no added evidence, percentage points (95% CI) | Patients asked about an added evidence, n (%) | Accuracy of these patients before adding, % | Accuracy of these patients after adding, % (95% CI) |
+|---|---|---|---|---|---|---|
+| List-based method (P1) | 0 | 98.44 (98.38–98.51) | – | – | – | – |
+|  | 1 | 96.15 (96.05–96.25) | −2.29 (−2.37 to −2.21) | 4,004 (2.98) | 95.79 | 18.72 (17.54–19.95) |
+|  | 3 | 91.69 (91.54–91.84) | −6.75 (−6.89 to −6.61) | 11,486 (8.54) | 96.06 | 16.99 (16.31–17.69) |
+| P1 with ε = 10^−2^ | 0 | 98.16 (98.09–98.23) | – | – | – | – |
+|  | 1 | 97.71 (97.63–97.79) | −0.45 (−0.49 to −0.42) | 4,822 (3.58) | 95.84 | 83.16 (82.07–84.19) |
+|  | 3 | 96.55 (96.45–96.65) | −1.61 (−1.67 to −1.54) | 13,727 (10.20) | 95.95 | 80.20 (79.52–80.86) |
+| P2, yes-or-no answers | 0 | 98.60 (98.54–98.66) | – | – | – | – |
+|  | 1 | 97.44 (97.36–97.53) | −1.16 (−1.22 to −1.10) | 1,986 (1.48) | 96.48 | 17.98 (16.35–19.73) |
+|  | 3 | 95.07 (94.95–95.18) | −3.54 (−3.63 to −3.44) | 5,911 (4.39) | 97.04 | 16.58 (15.65–17.55) |
+| P2, answer values | 0 | 99.30 (99.26–99.35) | – | – | – | – |
+|  | 1 | 98.78 (98.72–98.84) | −0.52 (−0.56 to −0.48) | 859 (0.64) | 98.95 | 17.35 (14.96–20.02) |
+|  | 3 | 97.71 (97.63–97.79) | −1.59 (−1.66 to −1.52) | 2,610 (1.94) | 98.97 | 17.01 (15.62–18.50) |
 
-AARLC, adaptive alignment of reinforcement learning and classification; BASD, baseline automatic symptom detection; BED, Bayesian experimental design; P1, list-based method; P2, frequency-based method; LLM, large language model; NR, not reported; NA, not applicable.
+CI, confidence interval; P1, list-based method; P2, frequency-based method. ε, probability of “yes” for an evidence outside the list; P1 uses 10^−4^.
 
-^a)^Including the initial evidence.
-
-^b)^Model trained to predict the true disease; values from Table 3 of the DDXPlus paper [@ddxplus].
-
-^c)^Model trained to predict the true disease, and BED; values from Table 1 of the CASANDE paper [@casande].
-
-^d)^Two baselines re-implemented in that paper that score diseases from the public lists without learned weights (its Table 3 and Table A4); how the 1,000 patients were drawn is not stated; the reported 5.65–6.80 questions after the initial evidence are shown with the initial evidence added.
-
-^e)^Patients from the test set; range over three LLMs; the reported 3.54–3.64 questions after the initial evidence are shown with the initial evidence added.
-
-^f)^GPT-4o on the interactive task with up to 15 questions; the paper does not name the split.
-
-^g)^Patients from the test set, 36 per disease; GPT-4o, from zero-shot prompting to the best reported method, which uses as examples its own earlier answers on test patients that feedback marked as correct.
+The added evidences are yes-or-no evidences drawn at random for each patient. The patients asked about an added evidence differ between the methods, and are the same with and without the added evidences.
