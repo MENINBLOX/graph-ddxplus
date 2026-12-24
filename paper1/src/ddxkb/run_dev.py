@@ -35,6 +35,8 @@ of them is refused.
 - uniqueness (보완 4 §3): P1, P2-binary, P2-value, P2-recorded and B-BED at their stop, split by whether matching
   the lists gives the gold disease alone, into uniqueness.json; the split must be the one properties.json counts,
   and each policy's stop the one main.json, answer_rule.json or baselines.json records.
+- off_list (보완 6 §1): `posthoc.off_list_suite` into off_list.json. Needs selected.json, main.json and its
+  patient-level files; bed_official (보완 5 §1-2, 보완 6 §2) also needs those of baselines.json.
 
 A run of answer_rule or uniqueness over every validation row needs the records it is checked against and stops
 without them; a limited run checks against those written over the same rows and goes on without the others.
@@ -55,7 +57,6 @@ import dataclasses
 import gzip
 import json
 import logging
-import math
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -87,8 +88,9 @@ from ddxkb.first_run import first_run_outputs
 from ddxkb.kb import BoolArray
 from ddxkb.policies.ablations import CoverageOrder, Heard, heard_answers
 from ddxkb.policies.bayes import BayesPolicy, frequency_prior, membership_table
-from ddxkb.policies.bed import BED_STATS, OFFICIAL_NEGATIVES, STOP_UTILITY, BedPolicy, load_knowledge
+from ddxkb.policies.bed import BED_STATS, BedPolicy, load_knowledge
 from ddxkb.policies.episode import Policy
+from ddxkb.posthoc import OFF_LIST_MAIN, bed_official_suite, off_list_suite
 from ddxkb.protocol import (
     A2_PRIOR_LAMBDA,
     A3_EPSILONS,
@@ -116,7 +118,7 @@ from ddxkb.protocol import (
 from ddxkb.runner import worker_pool
 from ddxkb.simulator import MAX_IL, AnswerMode, Hierarchy
 
-STAGES = ("grid", "ablations", "properties", "answer_rule", "uniqueness", "bed_official", "errors")
+STAGES = ("grid", "ablations", "properties", "answer_rule", "uniqueness", "bed_official", "errors", "off_list")
 OUTPUT_DIR = "paper1/outputs/v3/dev"
 TRIED = "configs_tried.jsonl"
 SELECTED = "selected.json"
@@ -424,25 +426,34 @@ def _recorded(path: Path, keys: Sequence[str], n: int, required: bool) -> Any | 
     return record
 
 
-def _check_reproduced(
-    ctx: Context, limit: int | None, name: str, scored: Scored, summary: Mapping[str, Any], file: str, *keys: str
+def check_reproduced(
+    ctx: Context,
+    limit: int | None,
+    name: str,
+    scored: Scored,
+    summary: Mapping[str, Any],
+    file: str,
+    *keys: str,
+    records: Path | None = None,
 ) -> list[str]:
     """보완 4 §2.4: the run `scored` of a policy an earlier stage also runs, with its `summary`, against what that
-    stage recorded in the same output directory: the stop summary of `file` under `keys`, and every line of the
-    patient-level file patients/`name`.jsonl.gz. RuntimeError where they differ; returns the files found equal.
+    stage recorded in `records` (default the same output directory): the stop summary of `file` under `keys`, and
+    every line of the patient-level file patients/`name`.jsonl.gz. RuntimeError where they differ; returns the files
+    found equal.
 
     A run over every validation row needs the records. A limited run compares with a record over the same number
     of rows and with nothing when there is none.
     """
-    record = _recorded(ctx.out / file, keys, scored.n, required=limit is None)
+    base = ctx.out if records is None else records
+    record = _recorded(base / file, keys, scored.n, required=limit is None)
     if record is None:
         return []
     if record["stop"] != summary["stop"]:
         raise RuntimeError(f"{name}: the stop of this run is not the one {file} records")
     patients = f"patients/{name}.jsonl.gz"
-    if not (ctx.out / patients).exists():
-        raise FileNotFoundError(f"{ctx.out / patients} does not exist; the stage that wrote {file} writes it too")
-    if gzip.decompress((ctx.out / patients).read_bytes()) != b"".join(patient_lines(scored, ctx.kb)):
+    if not (base / patients).exists():
+        raise FileNotFoundError(f"{base / patients} does not exist; the stage that wrote {file} writes it too")
+    if gzip.decompress((base / patients).read_bytes()) != b"".join(patient_lines(scored, ctx.kb)):
         raise RuntimeError(f"{name}: a patient of this run differs from {patients}")
     return [file, patients]
 
@@ -519,7 +530,7 @@ def stage_answer_rule(ctx: Context, limit: int | None) -> None:
     # writes anything.
     scored = bayes(value)
     reproduces = {
-        value.name: _check_reproduced(ctx, limit, value.name, scored, summaries[value.name], "main.json", value.name)
+        value.name: check_reproduced(ctx, limit, value.name, scored, summaries[value.name], "main.json", value.name)
     }
     ctx.record_input(BED_STATS)
     bed = BedPolicy(load_knowledge(kb, ctx.root), budgets=CURVE)
@@ -530,7 +541,7 @@ def stage_answer_rule(ctx: Context, limit: int | None) -> None:
         **report(scored, points=BUDGETS),
     }
     runs["B-BED"] = scored.restricted(BUDGETS)
-    reproduces["B-BED"] = _check_reproduced(
+    reproduces["B-BED"] = check_reproduced(
         ctx, limit, "B-BED", scored, summaries["B-BED"], "baselines.json", "B-BED", BED_MAIN
     )
     scored = bayes(recorded)
@@ -702,78 +713,29 @@ def stage_uniqueness(ctx: Context, limit: int | None) -> None:
     )
 
 
-BED_OFFICIAL_DEFINITIONS = {
-    "B-BED": "the main B-BED run of baselines.json (BED's stats file, answers from BED's own simulator)",
-    "official": (
-        "B-BED with the protocol's answers instead of BED's simulator (보완 5 §1): a binary evidence and a non-default"
-        " value are answered as BED's simulator answers them, nothing is filled in from the true disease, and a"
-        " categorical or multi-choice 'no' (not recorded, or recorded with its default value) has the likelihood of"
-        " the named rule: literal = BED's negative formula; default_value = the share of the default option for"
-        " diseases that know the evidence and 1 for the others; uninformative = 1 for every disease"
-    ),
-    "stop_swap": (
-        "보완 5 §2: B-BED stopped when the top posterior reaches 0.99 (no utility condition), and P2-value and"
-        " P2-recorded stopped when no unasked evidence has an EIG of 0.01 nats or more (no posterior condition), BED's"
-        " own stop; question choice is unchanged, so the P2 stops are derived from their trajectories"
-    ),
-    "comparisons": "each the first run minus the second on the same patients, as in answer_rule.json",
-}
-
-
 def stage_bed_official(ctx: Context, limit: int | None) -> None:
     started_utc, started, first = utc_now(), time.perf_counter(), len(ctx.timings)
     _, p2cfgs = read_selected(ctx.out, len(ctx.patients), limit)
-    kb, counts = ctx.kb, ctx.counts()
-    ctx.record_input(BED_STATS)
-    knowledge = load_knowledge(kb, ctx.root)
-    summaries: dict[str, dict[str, Any]] = {}
-    runs: dict[str, Scored] = {}
-
-    def keep(name: str, scored: Scored, extra: dict[str, Any]) -> Scored:
-        summaries[name] = {**extra, **report(scored, points=BUDGETS)}
-        runs[name] = scored.restricted(BUDGETS)
-        return scored
-
-    bed = BedPolicy(knowledge, budgets=CURVE)
-    scored = keep("B-BED", ctx.score("bed official B-BED", bed, CURVE), protocol_of(bed))
-    reproduces = _check_reproduced(ctx, limit, "B-BED", scored, summaries["B-BED"], "baselines.json", "B-BED", BED_MAIN)
-    for rule in OFFICIAL_NEGATIVES:
-        policy = dataclasses.replace(bed, negative_rule=rule)
-        keep(f"B-BED-official-{rule}", ctx.score(f"bed official {rule}", policy, CURVE), {"negative_rule": rule})
-    policy = dataclasses.replace(bed, tau=TAU, utility_stop=False)
-    keep("B-BED-stop-tau", ctx.score("bed stop tau", policy, CURVE), {"tau": TAU, "utility_stop": False})
     [value] = [cfg for cfg in p2cfgs if cfg.name == "P2-value"]
-    for cfg in (value, p2_fixed(P2_RECORDED)):
-        scored = ctx.score(f"bed official {cfg.name}", cfg.policy(kb, counts), CURVE)
-        keep(cfg.name, scored, {"config": cfg.as_dict()})
-        swapped = scored.with_stop(math.inf, STOP_UTILITY)
-        keep(f"{cfg.name}-stop-utility", swapped, {"config": cfg.as_dict(), "tau": None, "min_gain": STOP_UTILITY})
-    pairs = [
-        *((f"B-BED-official-{rule}", "B-BED") for rule in OFFICIAL_NEGATIVES),
-        *((f"B-BED-official-{rule}", "P2-value") for rule in OFFICIAL_NEGATIVES),
-        ("B-BED-stop-tau", "B-BED"),
-        ("B-BED-stop-tau", "P2-value"),
-        ("B-BED-stop-tau", P2_RECORDED.name),
-        ("B-BED", "P2-value-stop-utility"),
-        ("B-BED", f"{P2_RECORDED.name}-stop-utility"),
-    ]
-    comparisons = {
-        rung_name(pair): ladder_rung(pair, runs, BUDGETS, {}, None, BED_OFFICIAL_DEFINITIONS["comparisons"])
-        for pair in pairs
-    }
+    entries, bed = bed_official_suite(ctx, value)
+    reproduces = check_reproduced(ctx, limit, "B-BED", bed, entries["B-BED"], "baselines.json", "B-BED", BED_MAIN)
     meta = provenance(ctx, "bed_official", started_utc, started, first)
     write_json(
         ctx.out / "bed_official.json",
-        {
-            "limit": limit,
-            "budgets": list(BUDGETS),
-            "definitions": BED_OFFICIAL_DEFINITIONS,
-            **summaries,
-            "comparisons": comparisons,
-            "reproduces": {"B-BED": reproduces},
-            "provenance": meta,
-        },
+        {"limit": limit, **entries, "reproduces": {"B-BED": reproduces}, "provenance": meta},
     )
+
+
+def stage_off_list(ctx: Context, limit: int | None) -> None:
+    started_utc, started, first = utc_now(), time.perf_counter(), len(ctx.timings)
+    p1cfg, p2cfgs = read_selected(ctx.out, len(ctx.patients), limit)
+    entries, clean = off_list_suite(ctx, p1cfg, p2cfgs)
+    reproduces = {
+        name: check_reproduced(ctx, limit, name, clean[name], report(clean[name]), "main.json", name)
+        for name in OFF_LIST_MAIN
+    }
+    meta = provenance(ctx, "off_list", started_utc, started, first)
+    write_json(ctx.out / "off_list.json", {"limit": limit, **entries, "reproduces": reproduces, "provenance": meta})
 
 
 ERRORS_DEFINITIONS = {
@@ -843,6 +805,7 @@ STAGE_RUNNERS = {
     "uniqueness": stage_uniqueness,
     "bed_official": stage_bed_official,
     "errors": stage_errors,
+    "off_list": stage_off_list,
 }
 
 

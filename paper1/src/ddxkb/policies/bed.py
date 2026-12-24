@@ -409,6 +409,27 @@ def official_negative_factor(k: BedKnowledge, j: int, rule: str) -> FloatArray:
     return np.where(k.known[:, j], k.option_probs[j][:, option], 1.0)
 
 
+def list_consistent(k: BedKnowledge) -> BedKnowledge:
+    """BED's statistics with every disease answering a categorical or multi-choice evidence off its list with the
+    default value (보완 6 §2), for the protocol's answers under the default_value rule. A value no train record
+    holds then has UNSEEN for every disease."""
+    kb = k.kb
+    known = k.known.copy()
+    probs = []
+    for j, ev in enumerate(kb.evidences):
+        p = k.option_probs[j].copy()
+        if not ev.is_binary:
+            default = k.option_of(j, ev.default)
+            if default == -1:
+                raise ValueError(f"{ev.code}: the default value is not among BED's options")
+            off = ~k.known[:, j]
+            p[off] = 0.0
+            p[off, default] = 1.0
+            known[off, j] = True
+        probs.append(p)
+    return BedKnowledge(kb, k.prior.copy(), known, k.binary.copy(), k.options, tuple(probs), k.default_option.copy())
+
+
 def _posterior(likelihood: FloatArray, prior: FloatArray) -> FloatArray:
     joint = likelihood * prior
     total = float(joint.sum())

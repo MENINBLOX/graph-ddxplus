@@ -1160,7 +1160,7 @@ def test_development_never_reads_the_test_split(repo: Path, dev_out: Path) -> No
     written = {f.name for f in dev_out.iterdir()}
     assert written == {
         *(f"{stage}.json" for stage in ("main", "ablations", "baselines", "hierarchy", "properties")),
-        *(f"{stage}.json" for stage in ("answer_rule", "uniqueness", "bed_official", "errors")),
+        *(f"{stage}.json" for stage in ("answer_rule", "uniqueness", "bed_official", "errors", "off_list")),
         "selected.json",
         "configs_tried.jsonl",
         "patients",
@@ -1200,6 +1200,7 @@ def test_the_later_analyses_run_after_the_three_earlier_stages() -> None:
             "uniqueness",
             "bed_official",
             "errors",
+            "off_list",
         )
         == tuple(run_dev.STAGE_RUNNERS)
     )
