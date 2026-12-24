@@ -12209,12 +12209,10 @@
   "stage": "bed_official",
   "split": "validate",
   "n_patients": 132448,
-  "commit": "bfd75accdd931e4a431043d7664884970c8fadd7",
-  "paper1_changes": [
-   "?? paper1/outputs/v3/dev/off_list.json"
-  ],
+  "commit": "4fb330e9754fd80e6973bcf59d559d8f197f700e",
+  "paper1_changes": [],
   "design_changes": [],
-  "commit_at_end": "bfd75accdd931e4a431043d7664884970c8fadd7",
+  "commit_at_end": "4fb330e9754fd80e6973bcf59d559d8f197f700e",
   "inputs": {
    "data/ddxplus/20043374.zip": "d6c1779714955da1cf073907996cca506677fb38219999fe3b7a521e17be7796",
    "data/ddxplus/release_train_patients.csv": "1bb2376feefa2d703123c4b29ce80f9ebab12211d0422490d1015c85ae4388f9",
@@ -12231,26 +12229,26 @@
    ]
   },
   "workers": 20,
-  "started_utc": "2026-12-24T02:06:03+00:00",
-  "elapsed_s": 813.5,
+  "started_utc": "2026-12-24T02:20:25+00:00",
+  "elapsed_s": 803.7,
   "timings": [
    {
     "run": "train counts",
-    "seconds": 39.66
+    "seconds": 39.04
    },
    {
     "run": "bed official B-BED",
-    "seconds": 82.79,
+    "seconds": 81.26,
     "failures": 0
    },
    {
     "run": "bed official literal",
-    "seconds": 71.39,
+    "seconds": 71.24,
     "failures": 0
    },
    {
     "run": "bed official default_value",
-    "seconds": 86.71,
+    "seconds": 86.23,
     "failures": 0
    },
    {
@@ -12260,22 +12258,22 @@
    },
    {
     "run": "bed official list_consistent",
-    "seconds": 87.6,
+    "seconds": 88.51,
     "failures": 0
    },
    {
     "run": "bed stop tau",
-    "seconds": 82.19,
+    "seconds": 81.64,
     "failures": 0
    },
    {
     "run": "bed official P2-value",
-    "seconds": 42.38,
+    "seconds": 41.96,
     "failures": 0
    },
    {
     "run": "bed official P2-recorded",
-    "seconds": 44.81,
+    "seconds": 42.58,
     "failures": 0
    }
   ]
